@@ -63,6 +63,27 @@ private func forcedPremiumString(forKey key: String) -> String? {
     }
 }
 
+// Product-state consolidation:
+// every key that used to be forced here is now set at the source in
+// modifyAttributes (DynamicPremium+ModifyingFunctions), which rewrites the
+// account-attributes responses the product-state store is built from — so
+// the store itself, and therefore the original getters, already vend the
+// intended values to every reader. This allowlist keeps only the one key
+// the attribute map cannot express: "previous-streaming-rules" is derived
+// state the product-state wrapper tracks in its own ivar (the key string
+// does not exist in the binary's attribute namespace), so there is no
+// source value to rewrite and the getter forcing stays as its only supply.
+// The full forcedPremiumString table is unchanged: it still backs the
+// (currently disabled) dictionary rewrite above.
+private let directGetterCoreAdKeys: Set<String> = [
+    "previous-streaming-rules",
+]
+
+private func forcedDirectGetterString(forKey key: String) -> String? {
+    guard directGetterCoreAdKeys.contains(key) else { return nil }
+    return forcedPremiumString(forKey: key)
+}
+
 private let stripKeys: Set<String> = [
     "payment-state",
     "last-premium-activation-date",
@@ -118,6 +139,9 @@ private let premiumWatchKeys: [String] = [
 ]
 
 private func passiveLogProductState(_ tag: String, _ dict: NSDictionary) {
+    if dict["ads"] as? String == "1" {
+        writeDebugLog("[ORACLE][ENTITLEMENT_DRIFT] SPTCoreProductState reported ads=1 in \(tag)")
+    }
     var pairs: [String] = []
     for k in premiumWatchKeys {
         if let v = dict[k] { pairs.append("\(k)=\(v)") }
@@ -149,14 +173,14 @@ class CoreProductStateHook: ClassHook<NSObject> {
     }
 
     func stringForKey(_ key: NSString) -> NSString? {
-        if enableDirectGetters, let forced = forcedPremiumString(forKey: key as String) {
+        if enableDirectGetters, let forced = forcedDirectGetterString(forKey: key as String) {
             return forced as NSString
         }
         return orig.stringForKey(key)
     }
 
     func objectForKeyedSubscript(_ key: NSString) -> Any? {
-        if enableDirectGetters, let forced = forcedPremiumString(forKey: key as String) {
+        if enableDirectGetters, let forced = forcedDirectGetterString(forKey: key as String) {
             return forced as NSString
         }
         return orig.objectForKeyedSubscript(key)
@@ -184,8 +208,11 @@ class CoreProductStateHook: ClassHook<NSObject> {
 }
 
 class AdsProductStateHook: ClassHook<NSObject> {
-    typealias Group = EeveePremiumForceGroup
-    static let targetName = "SPTAdsProductState"
+    typealias Group = EeveeAdsProductStateGroup
+    static let targetName = classNameFallback(
+        "SPTAdsProductState",
+        "_TtC18AdsPlatform_AdsAPI15AdsProductState"
+    )
 
     func adsEnabled() -> Bool {
         return enableAdsHook ? false : orig.adsEnabled()
@@ -214,10 +241,11 @@ private func swizzleBoolGetter(_ cls: AnyClass, _ name: String, _ value: Bool) {
 }
 
 struct EeveePremiumForceGroup: HookGroup {}
+struct EeveeAdsProductStateGroup: HookGroup {}
 
 private let enableDictRewrite = false
-private let enableDirectGetters = false
-private let enableAdsHook = false
+private let enableDirectGetters = true
+private let enableAdsHook = true
 private let enablePassiveProductStateLog = true
 
 func activateEeveePremiumForce() {
@@ -237,4 +265,14 @@ func activateEeveePremiumForce() {
         return
     }
     EeveePremiumForceGroup().activate()
+
+    // Spotify 9.2.2 moved this to a Swift class that no longer exposes the
+    // adsEnabled() selector, so only hook it when the method actually exists.
+    let adsTarget = AdsProductStateHook.targetName
+    if let cls = NSClassFromString(adsTarget) as? NSObject.Type,
+       cls.instancesRespond(to: Selector("adsEnabled")) {
+        EeveeAdsProductStateGroup().activate()
+    } else {
+        NSLog("[FORCE] Skipped AdsProductState hook: %@ lacks adsEnabled()", adsTarget)
+    }
 }
