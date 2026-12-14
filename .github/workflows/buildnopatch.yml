@@ -32,7 +32,7 @@ jobs:
     runs-on: macos-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           ref: ${{ inputs.branch }}
           fetch-depth: 0
@@ -46,7 +46,7 @@ jobs:
         run: bash Scripts/run-tests.sh
 
       - name: Setup Theos
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           repository: theos/theos
           path: ${{ github.workspace }}/theos
@@ -83,7 +83,7 @@ jobs:
           echo "DEB_NAME=$(basename "$DEB_PATH")" >> $GITHUB_ENV
 
       - name: Upload .deb artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: ${{ env.DEB_NAME }}
           path: ${{ env.DEB_PATH }}
@@ -227,7 +227,7 @@ jobs:
 
       - name: Upload IPA artifact
         if: ${{ inputs.ipa_url != '' && (inputs.upload_method == 'artifacts' || inputs.upload_method == 'both') }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: EeveeSpotify-IPA
           path: ${{ env.OUT_IPA }}
