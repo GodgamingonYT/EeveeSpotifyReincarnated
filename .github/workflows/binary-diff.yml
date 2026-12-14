@@ -31,7 +31,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Download IPA
         run: |
@@ -82,7 +82,7 @@ jobs:
           exit 0
 
       - name: Upload dump + report
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: symbol-diff-${{ steps.ver.outputs.version }}
           path: |
